@@ -63,6 +63,10 @@ input,select{width:100%;padding:11px 12px;font:inherit;border-radius:4px;border:
 .cap{text-align:center;font-size:.8rem;margin:0 0 8px;font-weight:700}
 .upl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .upl button{padding:9px 12px;font:inherit;font-weight:700;border-radius:4px;border:2px solid var(--red);background:transparent;color:var(--text);cursor:pointer}
+.receipt.cap-mode{-webkit-mask:none;mask:none;box-shadow:none}
+.savebtn{display:block;width:100%;margin-top:14px;padding:14px;font:700 1.05rem "Courier Prime",monospace;border:0;border-radius:4px;background:var(--red);color:#fff;cursor:pointer}
+.savebtn:disabled{opacity:.6;cursor:wait}
+.savemsg{text-align:center;margin:8px 0 0;font-size:.85rem;color:var(--muted);min-height:1.2em}
 .empty{text-align:center;padding:14px 0;opacity:.7}
 </style>
 </head>
@@ -118,9 +122,12 @@ input,select{width:100%;padding:11px 12px;font:inherit;border-radius:4px;border:
       <p class="motto">ONE SQUAD. ONE GOAL. ONE RACE.</p>
       <p class="fine">Fan-made souvenir receipt. Not an official proof of payment.</p>
     </div>
+    <button type="button" class="savebtn" id="save" hidden>Save receipt as picture</button>
+    <p class="savemsg" id="savemsg" role="status"></p>
   </aside>
 </main>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script>
 (function(){
   var ITEMS=[
@@ -186,6 +193,37 @@ input,select{width:100%;padding:11px 12px;font:inherit;border-radius:4px;border:
   });
   document.getElementById("picoff").addEventListener("click",function(){
     photo.style.display="none";cap.style.display="none";
+  });
+  var saveBtn=document.getElementById("save"),msg=document.getElementById("savemsg"),dl=null;
+  var SHOT="Para i-save: mag-screenshot sa receipt.";
+  if(window.html2canvas){saveBtn.hidden=false}else{msg.textContent=SHOT}
+  /* On claude.ai the platform save dialog is used; elsewhere (GitHub Pages) a normal download. */
+  try{
+    if(window.claude&&window.claude.use){
+      window.claude.use("downloads").then(function(d){dl=d}).catch(function(){});
+    }
+  }catch(e){}
+  function plainDownload(blob,name){
+    var url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(url)},4000);
+  }
+  saveBtn.addEventListener("click",function(){
+    var el=document.getElementById("receipt"),name="races-store-receipt-"+no+".png";
+    saveBtn.disabled=true;msg.textContent="Ginagawa ang picture…";
+    el.classList.add("cap-mode");
+    window.html2canvas(el,{scale:2,backgroundColor:"#f4efe4",useCORS:false}).then(function(canvas){
+      el.classList.remove("cap-mode");
+      return new Promise(function(res,rej){canvas.toBlob(function(b){b?res(b):rej(new Error("blob"))},"image/png")});
+    }).then(function(blob){
+      if(dl){return dl.save({filename:name,data:blob})}
+      plainDownload(blob,name);
+    }).then(function(){
+      msg.textContent="Na-save na ang receipt!";
+    }).catch(function(err){
+      el.classList.remove("cap-mode");
+      msg.textContent=(err&&err.code==="declined")?"Hindi na-save. Pindutin ulit kung gusto mo.":SHOT;
+    }).then(function(){saveBtn.disabled=false});
   });
   render();
 })();
